@@ -12,6 +12,7 @@
 | Facebook Page updates | Optional official Graph API; published native photos/videos and supported Reels |
 | Instagram updates | Optional official Graph API; linked professional account photos, videos and Reels |
 | Daily Islamic content | Reviewed trilingual reminders, factual quizzes, Quran dua, Nasihat |
+| Engagement | Optional one-time welcome with official profile buttons, non-disruptive pin check, weekly verified recap |
 | Dynamic research | QuranEnc and Sahih-only HadeethEnc, bounded requests, verified source attribution |
 | Reliability | Independent fallback, retry-after cooldowns, HMAC deduplication, guarded recovery |
 | Operations | Read-only credential preflight, offline regression tests, scheduled maintainer |
@@ -29,6 +30,7 @@ All daily text slots use India Standard Time.
 | 11:30, 17:30 | Quizzes |
 | 19:00 | Quran dua: Arabic, transliteration, English → Hindi → Bengali |
 | 20:00 | Nasihat |
+| Sunday 18:00 | Optional weekly confirmed-source recap |
 | Every three hours, minute 17 UTC | Independent maintenance check |
 
 Current-day published YouTube metadata is a topic hint, not religious evidence. Friday is recognized in IST. Religious facts and quiz answers come from qualifying sources; Ramadan/Eid dates are not inferred without verified local evidence. If a provider fails, reviewed fallbacks are used rather than invented claims.
@@ -63,6 +65,9 @@ In **Settings → Secrets and variables → Actions → Secrets**, add the follo
 | `META_PAGE_ACCESS_TOKEN` | Meta only | Authorized Page access token |
 | `META_IG_USER_ID` | Instagram only | Linked Instagram professional account ID |
 | `META_IG_USER_ACCESS_TOKEN` | Instagram only | Authorized Facebook User access token for Instagram API with Facebook Login |
+| `YOUTUBE_PROFILE_URL` | Welcome optional | Explicit public channel URL; defaults to the configured YouTube channel |
+| `FACEBOOK_PROFILE_URL` | Welcome optional | Explicit public Facebook Page profile URL |
+| `INSTAGRAM_PROFILE_URL` | Welcome optional | Explicit public Instagram profile URL |
 
 Use a trusted local cryptographic random generator or password manager for the state key. Keep it securely backed up and unchanged; the public identity fingerprint detects accidental key rotation. The Telegram bot must be an administrator of the target channel with permission to post.
 
@@ -95,6 +100,9 @@ All switches default to OFF when absent. Set **Settings → Secrets and variable
 | `META_FACEBOOK_ENABLED` | `1` for Facebook Page post mirroring |
 | `META_FACEBOOK_REELS_ENABLED` | `1` for the separately verified Facebook Reels lane |
 | `META_INSTAGRAM_ENABLED` | `1` for Instagram professional media |
+| `WELCOME_ENABLED` | `1` to publish one channel welcome post |
+| `WELCOME_PIN_ENABLED` | `1` to attempt to pin that newly sent welcome only, when permissions permit |
+| `WEEKLY_ROUNDUP_ENABLED` | `1` for Sunday 18:00 IST recap |
 
 Run preflight before enabling a lane. Set `META_CUTOVER_UTC` to its actual activation time, not an earlier date; older items are not replayed. If enabling a later lane, set its individual cutoff so the previously active lane keeps its own start time. Only public material from authorized owned accounts should be mirrored.
 
@@ -108,11 +116,23 @@ Run preflight before enabling a lane. Set `META_CUTOVER_UTC` to its actual activ
 
 Pre-cutover YouTube videos and daily slots are skipped. The private/offline image queue is not part of this public deployment; preserve any confidential scheduled assets in an isolated private image-only workflow.
 
+## Optional engagement
+
+The welcome message is a single quiet channel post, not a message sent to each new subscriber. It includes validated, explicitly configured profile buttons (YouTube defaults to the verified configured channel). It is skipped in dry-run and bootstrap modes, and terminal or uncertain delivery is never automatically repeated. Turning the feature off and on does not reset its dedup record.
+
+Pinning is a separate opt-in. The bot verifies the target is a channel, checks that no pinned message is present, checks its `can_edit_messages` administrator permission, and checks again immediately before pinning the newly sent message. It never calls an unpin method, replaces a known existing pin or retries an ambiguous pin. An administrator can manually pin the welcome if the automatic attempt is skipped or fails. Telegram does not provide an atomic compare-and-pin operation, so a simultaneous human action cannot be ruled out; the two checks reduce that race. The welcome message ID exists only in memory during the initial attempt, never in public state or logs.
+
+The optional weekly recap runs once per ISO week on Sunday at or after 18:00 IST on the same date. It includes up to five distinct source links from confirmed published religious slots in the preceding seven days, plus up to three media links visible in the current authorized feeds whose HMAC delivery records are confirmed published. No extra API crawl, new religious interpretation, guessed cross-platform matching, uncertain/unpublished item or historical backlog is added. If no qualifying religious source was confirmed, it skips the recap. It is a useful digest, not a complete archive.
+
+To limit bursts, YouTube and enabled Meta lanes share a maximum of **three media announcements per run**, and at most one optional engagement message is sent in a run. Remaining eligible media is deferred to a subsequent poll where the source still exposes it. The existing daily reminder, quiz, dua and Nasihat slots are unchanged. No bots, fake members, bulk outreach or claims of guaranteed audience growth.
+
+The engagement ledger records only welcome/weekly status, retry metadata, ISO week and a pin outcome. It never stores message IDs, profile URLs, content text or raw platform identifiers.
+
 ## Privacy and delivery safety
 
 Public state stores keyed HMAC identifiers, approved public religious source identifiers, date/slot, status, retry counters and rate-limit timestamps. It contains no raw platform IDs, message IDs, media URLs, titles, captions, secret values or unpublished queue. Workflow logs suppress API response bodies and outgoing payloads. Repository identity and operational timing remain publicly visible. For confidential activity, use private runtime/state.
 
-Source outages are isolated. Meta rate-limit and permission errors pause that integration rather than scraping or retrying aggressively. Ambiguous Telegram responses are terminal `UNCERTAIN` records and are never blindly resent. No system can guarantee exactly-once if a runner crashes after a send but before state is committed. The watchdog may recover a confirmed safe pre-send failure or a missed schedule following a confirmed checkpoint, at most once per rolling 24 hours; it never changes application code or automatically fixes authorization.
+Source outages are isolated. Meta rate-limit and permission errors pause that integration rather than scraping or retrying aggressively. Ambiguous Telegram responses are terminal `UNCERTAIN` records and are never blindly resent. No system can guarantee exactly-once if a runner crashes after a send but before state is committed. Deterministic maintenance is deliberately used instead of an external LLM with unrestricted code-writing access. GitHub Models' former inference service was [retired in July 2026](https://docs.github.com/en/github-models); external free-tier APIs have their own keys, quotas, availability and data-processing terms, so no model dependency is introduced. The watchdog may recover a confirmed safe pre-send failure or a missed schedule following a confirmed checkpoint, at most once per rolling 24 hours; it never changes application code or automatically fixes authorization.
 
 ## Development
 
@@ -124,7 +144,7 @@ All regression tests are offline and use mocked APIs. Manual dry-run defaults to
 
 ## Official documentation
 
-- [Telegram Bot API](https://core.telegram.org/bots/api)
+- [Telegram Bot API](https://core.telegram.org/bots/api), [channel pin permissions](https://core.telegram.org/bots/api#pinchatmessage)
 - [Meta Page published posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/)
 - [Meta Reels Publishing guide – Get a List of Reels](https://developers.facebook.com/docs/video-api/guides/reels-publishing/)
 - [Meta Instagram with Facebook Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/)
