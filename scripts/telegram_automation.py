@@ -1,5 +1,5 @@
 """Public edition: YouTube RSS and verified Islamic text/quiz/dua automation.
-No hardcoded channel configuration, private image queue, social mirroring, runtime LLM,
+No hardcoded account identifiers, private image queue, runtime LLM,
 or raw publication identifiers in public state. Live activation is explicit.
 """
 
@@ -11,16 +11,18 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List
 
 try:
-    from . import source_content, public_state
+    from . import source_content, public_state, meta_mirror
 except ImportError:  # direct script entry point
     import source_content
     import public_state
+    import meta_mirror
 
 # ---------------------------------------------------------------------------
 # Configuration (strictly from env / GitHub Secrets — never printed!)
@@ -43,6 +45,8 @@ RECENT_RSS_ENTRIES = []
 YT_LEDGER_FILE = Path("state/youtube_processed.json")
 CONTENT_LEDGER_FILE = Path("state/content_ledger.json")
 IDENTITY_FILE = Path("state/identity.json")
+META_LEDGER_FILE = Path("state/meta_processed.json")
+META_COOLDOWN_FILE = Path("state/meta_cooldown.json")
 
 REMINDERS_FILE = Path("content/reminders.json")
 QUIZZES_FILE = Path("content/quiz_questions.json")
@@ -153,12 +157,14 @@ def failed_record(previous: dict, result: dict) -> dict:
     return entry
 
 def checkpoint(path: Path, ledger: dict) -> None:
-    if path==YT_LEDGER_FILE:
+    if path in (YT_LEDGER_FILE,META_LEDGER_FILE):
         ledger=public_state.youtube_ledger(ledger)
     elif path==CONTENT_LEDGER_FILE:
         ledger=public_state.content_ledger(ledger)
     elif path in (TELEGRAM_COOLDOWN_FILE,SOURCE_COOLDOWN_FILE):
         ledger=public_state.cooldown(ledger,source=(path==SOURCE_COOLDOWN_FILE))
+    elif path==META_COOLDOWN_FILE:
+        ledger=public_state.meta_cooldown(ledger)
     elif path==IDENTITY_FILE:
         if ledger!=public_state.identity(HASH_KEY):
             raise ValueError("Invalid public state identity")
@@ -245,8 +251,14 @@ def pick_thumbnail(video_id: str) -> str:
 def fetch_youtube_entries(rss_url: str) -> List[dict]:
     req = urllib.request.Request(rss_url, headers={"User-Agent": "IslamicReminderBotBot/1.0"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        xml_bytes = resp.read()
+        xml_bytes = resp.read(1_000_001)
+    if len(xml_bytes)>1_000_000:
+        raise ValueError("RSS response too large")
     root = ET.fromstring(xml_bytes)
+    expected=urllib.parse.parse_qs(urllib.parse.urlsplit(rss_url).query).get("channel_id",[""])[0]
+    actual=root.find("yt:channelId",ATOM_NS)
+    if root.tag!="{"+ATOM_NS["atom"]+"}feed" or actual is None or actual.text!=expected:
+        raise ValueError("RSS channel identity mismatch")
     entries = []
     for entry in root.findall("atom:entry", ATOM_NS):
         vid_el = entry.find("yt:videoId", ATOM_NS)
@@ -656,6 +668,95 @@ def process_scheduled_content() -> bool:
     return changed
 
 
+def process_meta() -> bool:
+    # Optional independent read-only integrations, disabled until explicitly configured.
+    if DRY_RUN or BOOTSTRAP_ONLY or TELEGRAM_BLOCK:
+        return False
+    enabled={
+        "facebook_posts":os.environ.get("META_FACEBOOK_ENABLED")=="1",
+        "facebook_reels":os.environ.get("META_FACEBOOK_REELS_ENABLED")=="1",
+        "instagram":os.environ.get("META_INSTAGRAM_ENABLED")=="1",
+    }
+    if not any(enabled.values()):
+        return False
+    try:
+        now=datetime.now(timezone.utc)
+        ledger=public_state.youtube_ledger(load_json(META_LEDGER_FILE,{}))
+        pauses=public_state.meta_cooldown(load_json(META_COOLDOWN_FILE,{}))
+    except (ValueError,TypeError,OSError):
+        note_failure("Meta configuration or state",{})
+        return False
+    page=os.environ.get("META_PAGE_ID","")
+    page_token=os.environ.get("META_PAGE_ACCESS_TOKEN","")
+    ig_id=os.environ.get("META_IG_USER_ID","")
+    ig_token=os.environ.get("META_IG_USER_ACCESS_TOKEN","")
+    api=meta_mirror.GraphClient()
+    changed=False
+    if not any(on and pauses.get(lane,0)<=time.time() for lane,on in enabled.items()):
+        return False
+    if pauses.get("page",0)>time.time():
+        print("[META] Account access cooldown active")
+        return False
+    try:
+        api.page_identity(page,page_token)
+    except meta_mirror.GraphError as exc:
+        pauses["page"]=time.time()+exc.delay
+        checkpoint(META_COOLDOWN_FILE,pauses)
+        note_failure("Meta Page access",{})
+        return False
+    for lane,on in enabled.items():
+        if not on or TELEGRAM_BLOCK or pauses.get(lane,0)>time.time():
+            continue
+        env_name={"facebook_posts":"META_FB_CUTOVER_UTC","facebook_reels":"META_REELS_CUTOVER_UTC","instagram":"META_IG_CUTOVER_UTC"}[lane]
+        try:
+            cutoff=datetime.fromisoformat((os.environ.get(env_name) or os.environ.get("META_CUTOVER_UTC","")).replace("Z","+00:00"))
+            if cutoff.tzinfo is None or cutoff.utcoffset()!=timedelta(0) or cutoff>now:
+                raise ValueError("invalid cutoff")
+        except (ValueError,TypeError):
+            note_failure("Meta "+lane+" cutoff",{})
+            continue
+        try:
+            if lane=="facebook_posts":
+                rows=api.posts(page,page_token)
+            elif lane=="facebook_reels":
+                rows=api.reels(page,page_token)
+            else:
+                if api.page_identity(page,page_token,True)!=meta_mirror.id_value(ig_id):
+                    raise meta_mirror.GraphError("linked profile mismatch",86400)
+                rows=api.instagram(ig_id,ig_token)
+        except meta_mirror.GraphError as exc:
+            pauses[lane]=time.time()+exc.delay
+            if exc.category=="rate limit":
+                pauses["page"]=time.time()+exc.delay
+            checkpoint(META_COOLDOWN_FILE,pauses)
+            note_failure("Meta "+lane,{})
+            if exc.category=="rate limit":
+                break
+            continue
+        items=[meta_mirror.normalized(row,lane,page) for row in rows]
+        eligible=sorted((x for x in items if x and cutoff<=x["published"]<=now),key=lambda x:x["published"])
+        attempts=0
+        for item in eligible:
+            if attempts>=2 or TELEGRAM_BLOCK:
+                break
+            key=public_state.meta_key(HASH_KEY,item["platform"],item["id"])
+            previous=ledger.get(key,{})
+            if not can_attempt(previous):
+                continue
+            attempts+=1
+            result=meta_mirror.send_item(item,CHAT_ID,telegram_json)
+            if result.get("ok"):
+                ledger[key]={"status":"PUBLISHED","retry_count":previous.get("retry_count",0)}
+                print("[META] Published one "+lane+" item")
+            else:
+                ledger[key]=failed_record(previous,result)
+                note_failure("Meta "+lane+" delivery",result)
+            checkpoint(META_LEDGER_FILE,ledger)
+            changed=True
+            time.sleep(1.5)
+    return changed
+
+
 def parse_cutover():
     if DRY_RUN and not CUTOVER_UTC:
         return datetime(1970,1,1,tzinfo=timezone.utc)
@@ -715,7 +816,8 @@ def main() -> int:
         print(f"[DONE] bootstrap yt_changed={yt_changed}")
         return int(bool(RUN_ERRORS))
     changed=run_stage("Scheduled content",process_scheduled_content)
-    print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}")
+    meta_changed=run_stage("Optional Meta media",process_meta)
+    print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}, meta_changed={meta_changed}")
     return int(bool(RUN_ERRORS))
 
 

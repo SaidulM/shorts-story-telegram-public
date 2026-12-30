@@ -98,3 +98,14 @@ def cooldown(value,source=False):
     allowed={"quranenc.com","hadeethenc.com"} if source else {"retry_at"}
     if set(value)-allowed: raise ValueError("Unexpected cooldown field")
     return {k:timestamp(v) for k,v in value.items()}
+
+
+def meta_key(key,platform,ident):
+    if platform not in ("facebook","instagram") or not isinstance(ident,str) or not re.fullmatch(r"[0-9]{1,30}(?:_[0-9]{1,30})?",ident):
+        raise ValueError("Invalid Meta identifier")
+    return hmac.new(validate_key(key),("meta:"+platform+":"+ident).encode(),hashlib.sha256).hexdigest()
+
+def meta_cooldown(value):
+    if not isinstance(value,dict) or set(value)-{"facebook_posts","facebook_reels","instagram","page"}:
+        raise ValueError("Invalid Meta cooldown ledger")
+    return {k:timestamp(v) for k,v in value.items()}
