@@ -74,6 +74,12 @@ jobs:
           META_PAGE_ACCESS_TOKEN: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && (vars.META_FACEBOOK_ENABLED == '1' || vars.META_FACEBOOK_REELS_ENABLED == '1' || vars.META_INSTAGRAM_ENABLED == '1') && secrets.META_PAGE_ACCESS_TOKEN || '' }}
           META_IG_USER_ID: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && vars.META_INSTAGRAM_ENABLED == '1' && secrets.META_IG_USER_ID || '' }}
           META_IG_USER_ACCESS_TOKEN: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && vars.META_INSTAGRAM_ENABLED == '1' && secrets.META_IG_USER_ACCESS_TOKEN || '' }}
+          WELCOME_ENABLED: ${{ vars.WELCOME_ENABLED }}
+          WELCOME_PIN_ENABLED: ${{ vars.WELCOME_PIN_ENABLED }}
+          WEEKLY_ROUNDUP_ENABLED: ${{ vars.WEEKLY_ROUNDUP_ENABLED }}
+          YOUTUBE_PROFILE_URL: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && vars.WELCOME_ENABLED == '1' && secrets.YOUTUBE_PROFILE_URL || '' }}
+          FACEBOOK_PROFILE_URL: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && vars.WELCOME_ENABLED == '1' && secrets.FACEBOOK_PROFILE_URL || '' }}
+          INSTAGRAM_PROFILE_URL: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && vars.WELCOME_ENABLED == '1' && secrets.INSTAGRAM_PROFILE_URL || '' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
           BOOTSTRAP_ONLY: ${{ github.event.inputs.bootstrap_only || '0' }}
         run: python3 -B scripts/telegram_automation.py

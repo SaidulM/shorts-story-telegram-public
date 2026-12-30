@@ -109,3 +109,31 @@ def meta_cooldown(value):
     if not isinstance(value,dict) or set(value)-{"facebook_posts","facebook_reels","instagram","page"}:
         raise ValueError("Invalid Meta cooldown ledger")
     return {k:timestamp(v) for k,v in value.items()}
+
+
+def engagement_ledger(value):
+    if not isinstance(value,dict) or set(value)-{"welcome","weeks"}:
+        raise ValueError("Invalid engagement ledger")
+    out={"weeks":{}}
+    welcome=value.get("welcome")
+    if welcome is not None:
+        if not isinstance(welcome,dict):
+            raise ValueError("Invalid welcome state")
+        item={k:v for k,v in welcome.items() if k in ("status","retry_count","retry_at")}
+        record=status_entry(item)
+        pin=welcome.get("pin_status")
+        if pin is not None:
+            if pin not in {"PINNED","SKIPPED_EXISTING","SKIPPED_PERMISSION","SKIPPED_NOT_REQUESTED","FAILED","UNCERTAIN","NOT_ATTEMPTED"}:
+                raise ValueError("Invalid welcome pin state")
+            record["pin_status"]=pin
+        if set(welcome)-set(record):
+            raise ValueError("Unexpected private field in engagement state")
+        out["welcome"]=record
+    weeks=value.get("weeks",{})
+    if not isinstance(weeks,dict):
+        raise ValueError("Invalid weekly roundup ledger")
+    for ident,entry in weeks.items():
+        if not isinstance(ident,str) or not re.fullmatch(r"[0-9]{4}-W(?:0[1-9]|[1-4][0-9]|5[0-3])",ident):
+            raise ValueError("Invalid week identity")
+        out["weeks"][ident]=status_entry(entry)
+    return out

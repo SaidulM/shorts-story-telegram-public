@@ -18,11 +18,12 @@ from pathlib import Path
 from typing import List
 
 try:
-    from . import source_content, public_state, meta_mirror
+    from . import source_content, public_state, meta_mirror, engagement
 except ImportError:  # direct script entry point
     import source_content
     import public_state
     import meta_mirror
+    import engagement
 
 # ---------------------------------------------------------------------------
 # Configuration (strictly from env / GitHub Secrets — never printed!)
@@ -41,12 +42,16 @@ BOOTSTRAP_ONLY = os.environ.get("BOOTSTRAP_ONLY", "0").strip() == "1"
 TEST_MODE = os.environ.get("TEST_MODE", "none").strip().lower()
 AUTO_CONTENT_ENABLED = os.environ.get("AUTO_CONTENT_ENABLED", "1").strip() == "1"
 RECENT_RSS_ENTRIES = []
+RECENT_META_ENTRIES = []
+MEDIA_BUDGET = None
+MAX_MEDIA_ANNOUNCEMENTS_PER_RUN = 3
 
 YT_LEDGER_FILE = Path("state/youtube_processed.json")
 CONTENT_LEDGER_FILE = Path("state/content_ledger.json")
 IDENTITY_FILE = Path("state/identity.json")
 META_LEDGER_FILE = Path("state/meta_processed.json")
 META_COOLDOWN_FILE = Path("state/meta_cooldown.json")
+ENGAGEMENT_LEDGER_FILE = Path("state/engagement_ledger.json")
 
 REMINDERS_FILE = Path("content/reminders.json")
 QUIZZES_FILE = Path("content/quiz_questions.json")
@@ -165,6 +170,8 @@ def checkpoint(path: Path, ledger: dict) -> None:
         ledger=public_state.cooldown(ledger,source=(path==SOURCE_COOLDOWN_FILE))
     elif path==META_COOLDOWN_FILE:
         ledger=public_state.meta_cooldown(ledger)
+    elif path==ENGAGEMENT_LEDGER_FILE:
+        ledger=public_state.engagement_ledger(ledger)
     elif path==IDENTITY_FILE:
         if ledger!=public_state.identity(HASH_KEY):
             raise ValueError("Invalid public state identity")
@@ -185,8 +192,11 @@ def telegram_request(method: str, body: bytes, headers: dict, timeout: int) -> d
         try:
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                if isinstance(data, dict) and data.get("ok") is True and isinstance(data.get("result"), dict):
+                raw=resp.read(512_001)
+                if len(raw)>512_000:
+                    return {"ok":False,"delivery_uncertain":True,"description":"Unexpected oversized Telegram response"}
+                data = json.loads(raw.decode("utf-8"))
+                if isinstance(data,dict) and data.get("ok") is True and (isinstance(data.get("result"),dict) or (method=="pinChatMessage" and data.get("result") is True)):
                     return data
                 # Unexpected success body cannot establish whether Telegram delivered.
                 return {"ok": False, "delivery_uncertain": True, "description": "Unexpected Telegram response"}
@@ -343,6 +353,16 @@ def build_video_caption(item: dict) -> str:
     return truncate("\n".join(parts))
 
 
+def reserve_media_attempt():
+    global MEDIA_BUDGET
+    if MEDIA_BUDGET is None:
+        return True
+    if MEDIA_BUDGET<=0:
+        return False
+    MEDIA_BUDGET-=1
+    return True
+
+
 def process_youtube_rss() -> bool:
     RECENT_RSS_ENTRIES.clear()
     if not CHANNEL_ID:
@@ -386,6 +406,9 @@ def process_youtube_rss() -> bool:
             checkpoint(YT_LEDGER_FILE,ledger)
             continue
         if attempted>=MAX_YT_ATTEMPTS_PER_RUN or TELEGRAM_BLOCK:
+            break
+        if not reserve_media_attempt():
+            print("[MEDIA] Shared announcement limit reached; remaining items deferred")
             break
         attempted+=1
         caption=build_video_caption(item)
@@ -708,6 +731,7 @@ def process_scheduled_content() -> bool:
 
 
 def process_meta() -> bool:
+    RECENT_META_ENTRIES.clear()
     # Optional independent read-only integrations, disabled until explicitly configured.
     if DRY_RUN or BOOTSTRAP_ONLY or TELEGRAM_BLOCK:
         return False
@@ -773,6 +797,7 @@ def process_meta() -> bool:
                 break
             continue
         items=[meta_mirror.normalized(row,lane,page) for row in rows]
+        RECENT_META_ENTRIES.extend(x for x in items if x and cutoff<=x["published"]<=now)
         eligible=sorted((x for x in items if x and cutoff<=x["published"]<=now),key=lambda x:x["published"])
         attempts=0
         for item in eligible:
@@ -782,6 +807,9 @@ def process_meta() -> bool:
             previous=ledger.get(key,{})
             if not can_attempt(previous):
                 continue
+            if not reserve_media_attempt():
+                print("[MEDIA] Shared announcement limit reached; remaining items deferred")
+                break
             attempts+=1
             result=meta_mirror.send_item(item,CHAT_ID,telegram_json)
             if result.get("ok"):
@@ -794,6 +822,129 @@ def process_meta() -> bool:
             changed=True
             time.sleep(1.5)
     return changed
+
+
+def roundup_links(now):
+    # Only confirmed publication records; no raw links or IDs written to state.
+    content=public_state.content_ledger(load_json(CONTENT_LEDGER_FILE,{"slots":{},"used":{}}))
+    bank_urls={}
+    for file in (REMINDERS_FILE,QUIZZES_FILE,NASIHAT_FILE):
+        rows=load_json(file,[])
+        if isinstance(rows,list):
+            for row in rows:
+                if is_verified_record(row):
+                    bank_urls[row["id"]]=reviewed_source(row.get("source_url") or row.get("explanation",""))
+    religious=[]
+    for slot,record in sorted(content["slots"].items(),reverse=True):
+        day=datetime.fromisoformat(slot[:10]).date()
+        if record.get("status")!="PUBLISHED" or not engagement.in_week(day,now):
+            continue
+        ident=record.get("content_id","")
+        link=engagement.canonical_reference(ident,bank_urls)
+        if link:
+            label="Quran reference" if link.startswith("https://quran.com/") else "Sahih Hadith reference"
+            religious.append((label,link))
+    media=[]
+    yt=public_state.youtube_ledger(load_json(YT_LEDGER_FILE,{}))
+    metadata=[]
+    for row in RECENT_RSS_ENTRIES:
+        try:
+            published=datetime.fromisoformat(row["published_at"].replace("Z","+00:00"))
+            if published.tzinfo is None or not engagement.in_week(published.astimezone(IST).date(),now) or published>now:
+                continue
+            ident=public_state.video_key(HASH_KEY,row["video_id"])
+            if yt.get(ident,{}).get("status")!="PUBLISHED":
+                continue
+            link=row["url"]
+            if link not in ("https://www.youtube.com/watch?v="+row["video_id"],"https://www.youtube.com/shorts/"+row["video_id"]):
+                continue
+            metadata.append((published,"YouTube · "+truncate(row.get("title","Video"),70),link))
+        except (KeyError,ValueError,TypeError):
+            continue
+    meta=public_state.youtube_ledger(load_json(META_LEDGER_FILE,{}))
+    for row in RECENT_META_ENTRIES:
+        try:
+            published=row["published"]
+            if not engagement.in_week(published.astimezone(IST).date(),now) or published>now:
+                continue
+            ident=public_state.meta_key(HASH_KEY,row["platform"],row["id"])
+            if meta.get(ident,{}).get("status")!="PUBLISHED":
+                continue
+            link=meta_mirror.clean_url(row["link"],row["platform"])
+            if not link:
+                continue
+            label=("Facebook" if row["platform"]=="facebook" else "Instagram")+" · "+row["kind"]
+            metadata.append((published,label,link))
+        except (KeyError,ValueError,TypeError,AttributeError):
+            continue
+    media=[(label,url) for _,label,url in sorted(metadata,key=lambda x:x[0],reverse=True)]
+    return religious,media
+
+
+def process_engagement() -> bool:
+    if DRY_RUN or BOOTSTRAP_ONLY or TELEGRAM_BLOCK:
+        return False
+    welcome_enabled=os.environ.get("WELCOME_ENABLED")=="1"
+    weekly_enabled=os.environ.get("WEEKLY_ROUNDUP_ENABLED")=="1"
+    if not welcome_enabled and not weekly_enabled:
+        return False
+    ledger=public_state.engagement_ledger(load_json(ENGAGEMENT_LEDGER_FILE,{}))
+    previous=ledger.get("welcome",{})
+    if welcome_enabled and can_attempt(previous):
+        cfg={
+            "youtube":os.environ.get("YOUTUBE_PROFILE_URL","").strip() or YOUTUBE_CHANNEL_URL,
+            "facebook":os.environ.get("FACEBOOK_PROFILE_URL","").strip(),
+            "instagram":os.environ.get("INSTAGRAM_PROFILE_URL","").strip(),
+        }
+        try:
+            result=engagement.send_welcome(CHAT_ID,cfg,telegram_json)
+        except ValueError:
+            note_failure("Welcome profile configuration",{})
+            return False
+        if result.get("ok"):
+            pin_requested=os.environ.get("WELCOME_PIN_ENABLED")=="1"
+            ledger["welcome"]={"status":"PUBLISHED","pin_status":"NOT_ATTEMPTED" if pin_requested else "SKIPPED_NOT_REQUESTED"}
+            # Checkpoint publication before pinning, never store the message ID.
+            checkpoint(ENGAGEMENT_LEDGER_FILE,ledger)
+            print("[ENGAGEMENT] Welcome published once")
+            if pin_requested:
+                response=result.get("result",{})
+                ident=response.get("message_id") if isinstance(response,dict) else None
+                pin=engagement.pin_welcome(CHAT_ID,ident,telegram_json)
+                ledger["welcome"]["pin_status"]=pin
+                checkpoint(ENGAGEMENT_LEDGER_FILE,ledger)
+                print("[ENGAGEMENT] Welcome pin status: "+pin)
+                if pin in ("FAILED","UNCERTAIN"):
+                    note_failure("Welcome pin requires review",{})
+        else:
+            ledger["welcome"]=failed_record(previous,result)
+            checkpoint(ENGAGEMENT_LEDGER_FILE,ledger)
+            note_failure("Welcome delivery",result)
+        # Never send more than one optional engagement post in the same run.
+        return True
+    now=datetime.now(IST)
+    if not weekly_enabled or now.weekday()!=6 or (now.hour,now.minute)<(18,0):
+        return False
+    slot_time=now.replace(hour=18,minute=0,second=0,microsecond=0)
+    if slot_time<parse_cutover():
+        return False
+    week=engagement.week_key(now)
+    prior=ledger["weeks"].get(week,{})
+    if not can_attempt(prior):
+        return False
+    religious,media=roundup_links(now)
+    text=engagement.build_roundup(religious,media)
+    if not text:
+        print("[ENGAGEMENT] No eligible confirmed source records for weekly recap")
+        return False
+    result=engagement.send_roundup(CHAT_ID,text,telegram_json)
+    ledger["weeks"][week]={"status":"PUBLISHED"} if result.get("ok") else failed_record(prior,result)
+    checkpoint(ENGAGEMENT_LEDGER_FILE,ledger)
+    if result.get("ok"):
+        print("[ENGAGEMENT] Weekly recap published")
+    else:
+        note_failure("Weekly recap delivery",result)
+    return True
 
 
 def parse_cutover():
@@ -829,7 +980,7 @@ def validate_runtime():
 
 
 def main() -> int:
-    global TELEGRAM_BLOCK
+    global TELEGRAM_BLOCK, MEDIA_BUDGET
     RUN_ERRORS.clear()
     TELEGRAM_BLOCK=None
     try:
@@ -850,14 +1001,19 @@ def main() -> int:
             note_failure(label,{})
             return False
 
-    yt_changed=run_stage("YouTube RSS",process_youtube_rss)
-    if BOOTSTRAP_ONLY:
-        print(f"[DONE] bootstrap yt_changed={yt_changed}")
+    MEDIA_BUDGET=MAX_MEDIA_ANNOUNCEMENTS_PER_RUN
+    try:
+        yt_changed=run_stage("YouTube RSS",process_youtube_rss)
+        if BOOTSTRAP_ONLY:
+            print(f"[DONE] bootstrap yt_changed={yt_changed}")
+            return int(bool(RUN_ERRORS))
+        changed=run_stage("Scheduled content",process_scheduled_content)
+        meta_changed=run_stage("Optional Meta media",process_meta)
+        engagement_changed=run_stage("Optional engagement",process_engagement)
+        print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}, meta_changed={meta_changed}, engagement_changed={engagement_changed}")
         return int(bool(RUN_ERRORS))
-    changed=run_stage("Scheduled content",process_scheduled_content)
-    meta_changed=run_stage("Optional Meta media",process_meta)
-    print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}, meta_changed={meta_changed}")
-    return int(bool(RUN_ERRORS))
+    finally:
+        MEDIA_BUDGET=None
 
 
 if __name__=="__main__":
