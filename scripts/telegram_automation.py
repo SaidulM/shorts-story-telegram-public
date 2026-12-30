@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import List
 
 try:
-    from . import source_content, public_state, meta_mirror, engagement
+    from . import source_content, public_state, meta_mirror, engagement, media_groups
 except ImportError:  # direct script entry point
     import source_content
     import public_state
     import meta_mirror
     import engagement
+    import media_groups
 
 # ---------------------------------------------------------------------------
 # Configuration (strictly from env / GitHub Secrets — never printed!)
@@ -44,6 +45,7 @@ AUTO_CONTENT_ENABLED = os.environ.get("AUTO_CONTENT_ENABLED", "1").strip() == "1
 RECENT_RSS_ENTRIES = []
 RECENT_META_ENTRIES = []
 MEDIA_BUDGET = None
+GROUP_COLLECT = False
 MAX_MEDIA_ANNOUNCEMENTS_PER_RUN = 3
 
 YT_LEDGER_FILE = Path("state/youtube_processed.json")
@@ -52,6 +54,7 @@ IDENTITY_FILE = Path("state/identity.json")
 META_LEDGER_FILE = Path("state/meta_processed.json")
 META_COOLDOWN_FILE = Path("state/meta_cooldown.json")
 ENGAGEMENT_LEDGER_FILE = Path("state/engagement_ledger.json")
+MEDIA_GROUP_LEDGER_FILE = Path("state/media_groups.json")
 
 REMINDERS_FILE = Path("content/reminders.json")
 QUIZZES_FILE = Path("content/quiz_questions.json")
@@ -172,6 +175,8 @@ def checkpoint(path: Path, ledger: dict) -> None:
         ledger=public_state.meta_cooldown(ledger)
     elif path==ENGAGEMENT_LEDGER_FILE:
         ledger=public_state.engagement_ledger(ledger)
+    elif path==MEDIA_GROUP_LEDGER_FILE:
+        ledger=public_state.media_group_ledger(ledger)
     elif path==IDENTITY_FILE:
         if ledger!=public_state.identity(HASH_KEY):
             raise ValueError("Invalid public state identity")
@@ -389,6 +394,8 @@ def process_youtube_rss() -> bool:
         checkpoint(IDENTITY_FILE,public_state.identity(HASH_KEY))
         print(f"[YT] Bootstrapped {len(entries)} feed items; no messages sent")
         return True
+    if GROUP_COLLECT:
+        return False
     changed=False
     attempted=0
     for item in reversed(entries):
@@ -798,6 +805,8 @@ def process_meta() -> bool:
             continue
         items=[meta_mirror.normalized(row,lane,page) for row in rows]
         RECENT_META_ENTRIES.extend(x for x in items if x and cutoff<=x["published"]<=now)
+        if GROUP_COLLECT:
+            continue
         eligible=sorted((x for x in items if x and cutoff<=x["published"]<=now),key=lambda x:x["published"])
         attempts=0
         for item in eligible:
@@ -821,6 +830,142 @@ def process_meta() -> bool:
             checkpoint(META_LEDGER_FILE,ledger)
             changed=True
             time.sleep(1.5)
+    return changed
+
+
+def process_grouped_media() -> bool:
+    """Live media stage: collect, confidently group, publish once, redact state."""
+    if DRY_RUN or BOOTSTRAP_ONLY or TELEGRAM_BLOCK:
+        return False
+    now=datetime.now(timezone.utc)
+    ledgers={
+        "youtube":public_state.youtube_ledger(load_json(YT_LEDGER_FILE,{})),
+        "meta":public_state.youtube_ledger(load_json(META_LEDGER_FILE,{})),
+    }
+    history=public_state.media_group_ledger(load_json(MEDIA_GROUP_LEDGER_FILE,{}))
+    cutoff=parse_cutover()
+    def hash_value(domain,value):
+        return public_state.media_hash(HASH_KEY,domain,value)
+    def source(item):
+        return "youtube" if item["platform"]=="youtube" else "meta"
+    def previous(item):
+        return ledgers[source(item)].get(item["key"],{})
+    def update(item,status,previous_record=None):
+        value={"status":status,"retry_count":(previous_record or {}).get("retry_count",0)}
+        ledgers[source(item)][item["key"]]=value
+    def flush(items):
+        kinds={source(item) for item in items}
+        if "youtube" in kinds: checkpoint(YT_LEDGER_FILE,ledgers["youtube"])
+        if "meta" in kinds: checkpoint(META_LEDGER_FILE,ledgers["meta"])
+    def remember(group,members,status):
+        key=hash_value("group","|".join(sorted(set(members))))
+        history[key]=media_groups.group_record(group,members,status,hash_value)
+        while len(history)>media_groups.MAX_GROUP_HISTORY:
+            del history[next(iter(history))]
+        # Persist the group receipt before individual source ledgers.
+        checkpoint(MEDIA_GROUP_LEDGER_FILE,history)
+    candidates={}
+    for row in RECENT_RSS_ENTRIES:
+        try:
+            when=datetime.fromisoformat(row["published_at"].replace("Z","+00:00"))
+            raw_id=row["video_id"]
+            link=row["url"]
+            if (when.tzinfo is None or not cutoff<=when<=now or
+                link not in ("https://www.youtube.com/watch?v="+raw_id,"https://www.youtube.com/shorts/"+raw_id)):
+                continue
+            key=public_state.video_key(HASH_KEY,raw_id)
+            candidate={"platform":"youtube","kind":"video","id":raw_id,"key":key,
+                "published":when,"link":link,"title":row.get("title",""),"description":row.get("description","")}
+            candidates[key]=media_groups.describe(candidate)
+        except (KeyError,ValueError,TypeError):
+            continue
+    for row in RECENT_META_ENTRIES:
+        try:
+            when=row["published"]; platform=row["platform"]
+            if when.tzinfo is None or not when<=now: continue
+            link=meta_mirror.clean_url(row["link"],platform)
+            if not link: continue
+            key=public_state.meta_key(HASH_KEY,platform,row["id"])
+            candidate={"platform":platform,"kind":"photo" if row.get("kind")=="Photo" else "video",
+                "id":row["id"],"key":key,"published":when,"link":link,"caption":row.get("caption",""),
+                "photo":row.get("photo","")}
+            if key not in candidates: candidates[key]=media_groups.describe(candidate)
+        except (KeyError,ValueError,TypeError,AttributeError):
+            continue
+    if not candidates:
+        return False
+    changed=False
+    pending=[]
+    prior_matches={}
+    match_counts={}
+    for item in candidates.values():
+        if not can_attempt(previous(item)): continue
+        receipt,exact=media_groups.previous_group(item,history,hash_value)
+        if not receipt: continue
+        prior_matches[item["key"]]=(receipt,exact)
+        signature=(tuple(receipt["members"]),item["platform"])
+        match_counts[signature]=match_counts.get(signature,0)+1
+    for item in candidates.values():
+        old=previous(item)
+        if old.get("status") in ("BOOTSTRAPPED","FAILED"):
+            continue
+        if can_attempt(old):
+            receipt,exact=prior_matches.get(item["key"],(None,False))
+            if receipt and (exact or match_counts[(tuple(receipt["members"]),item["platform"])]==1):
+                # Exact receipt members were actually in the sent message; late
+                # matches were not. Never claim a late platform link published.
+                update(item,receipt["status"] if exact else "BOOTSTRAPPED",old)
+                flush([item]);changed=True
+                print("[MEDIA] Existing group receipt prevented duplicate delivery")
+                continue
+        elif old.get("status") not in ("PUBLISHED","UNCERTAIN"):
+            continue
+        pending.append(item)
+    for group in media_groups.group_candidates(pending):
+        if TELEGRAM_BLOCK:
+            break
+        # Existing legacy individual sends are only evidence when the same
+        # conservative group rules match them; never resend them.
+        new=[x for x in group if can_attempt(previous(x))]
+        prior=[x for x in group if previous(x).get("status") in ("PUBLISHED","UNCERTAIN")]
+        if not new:
+            continue
+        if prior:
+            outcome="UNCERTAIN" if any(previous(x).get("status")=="UNCERTAIN" for x in prior) else "PUBLISHED"
+            remember(group,[x["key"] for x in prior],outcome)
+            for item in new: update(item,"BOOTSTRAPPED",previous(item))
+            flush(new);changed=True
+            print("[MEDIA] Confident late cross-platform match suppressed")
+            continue
+        expected=set()
+        if group[0]["kind"]=="video":
+            expected.add("youtube")
+            if os.environ.get("META_FACEBOOK_REELS_ENABLED")=="1" or os.environ.get("META_FACEBOOK_ENABLED")=="1":expected.add("facebook")
+        elif os.environ.get("META_FACEBOOK_ENABLED")=="1":
+            expected.add("facebook")
+        if os.environ.get("META_INSTAGRAM_ENABLED")=="1":expected.add("instagram")
+        if not media_groups.ready(group,expected,now):
+            print("[MEDIA] Waiting within collection window for matching publications")
+            continue
+        if not reserve_media_attempt():
+            print("[MEDIA] Shared announcement limit reached; remaining items deferred")
+            break
+        result=media_groups.send_group(new,CHAT_ID,telegram_json,pick_thumbnail)
+        if result.get("ok") or result.get("delivery_uncertain"):
+            status="PUBLISHED" if result.get("ok") else "UNCERTAIN"
+            remember(group,[x["key"] for x in new],status)
+            for item in new:
+                if status=="PUBLISHED": update(item,status,previous(item))
+                else: ledgers[source(item)][item["key"]]=failed_record(previous(item),result)
+            if status=="PUBLISHED":
+                print("[MEDIA] Published one announcement with "+str(len(new))+" original platform link(s)")
+            else: note_failure("Grouped media delivery",result)
+        else:
+            for item in new: ledgers[source(item)][item["key"]]=failed_record(previous(item),result)
+            note_failure("Grouped media delivery",result)
+        flush(new)
+        changed=True
+        time.sleep(1.5)
     return changed
 
 
@@ -980,8 +1125,10 @@ def validate_runtime():
 
 
 def main() -> int:
-    global TELEGRAM_BLOCK, MEDIA_BUDGET
+    global TELEGRAM_BLOCK, MEDIA_BUDGET, GROUP_COLLECT
     RUN_ERRORS.clear()
+    RECENT_RSS_ENTRIES.clear()
+    RECENT_META_ENTRIES.clear()
     TELEGRAM_BLOCK=None
     try:
         validate_runtime()
@@ -1002,6 +1149,7 @@ def main() -> int:
             return False
 
     MEDIA_BUDGET=MAX_MEDIA_ANNOUNCEMENTS_PER_RUN
+    GROUP_COLLECT=not DRY_RUN and not BOOTSTRAP_ONLY
     try:
         yt_changed=run_stage("YouTube RSS",process_youtube_rss)
         if BOOTSTRAP_ONLY:
@@ -1009,11 +1157,13 @@ def main() -> int:
             return int(bool(RUN_ERRORS))
         changed=run_stage("Scheduled content",process_scheduled_content)
         meta_changed=run_stage("Optional Meta media",process_meta)
+        grouped_changed=run_stage("Grouped media delivery",process_grouped_media) if GROUP_COLLECT else False
         engagement_changed=run_stage("Optional engagement",process_engagement)
-        print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}, meta_changed={meta_changed}, engagement_changed={engagement_changed}")
+        print(f"[DONE] yt_changed={yt_changed}, content_changed={changed}, meta_changed={meta_changed}, grouped_changed={grouped_changed}, engagement_changed={engagement_changed}")
         return int(bool(RUN_ERRORS))
     finally:
         MEDIA_BUDGET=None
+        GROUP_COLLECT=False
 
 
 if __name__=="__main__":

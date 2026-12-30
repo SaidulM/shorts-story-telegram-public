@@ -17,7 +17,7 @@
 | Reliability | Independent fallback, retry-after cooldowns, HMAC deduplication, guarded recovery |
 | Operations | Read-only credential preflight, offline regression tests, scheduled maintainer |
 
-Media updates contain a source-specific clickable button and a photo/thumbnail when the provider supplies a suitable image. Video playback always opens the original platform; the application does not download or reupload video/audio. A definitive thumbnail rejection falls back to text and the direct link. Posts on different platforms are tracked independently; the application does not guess that two captions represent the same video. Carousel posts without an approved image preview use their original link.
+Media updates contain exact original-platform buttons and a photo/thumbnail when available. Video playback opens the original platform; video/audio is never downloaded or reuploaded. A definitive thumbnail rejection falls back to a text announcement. Confidently matching cross-platform publications are collected into one Telegram message; unrelated or ambiguous content remains separate. Carousel posts without an approved image preview use their original link.
 
 ## Schedule
 
@@ -116,6 +116,23 @@ Run preflight before enabling a lane. Set `META_CUTOVER_UTC` to its actual activ
 
 Pre-cutover YouTube videos and daily slots are skipped. The private/offline image queue is not part of this public deployment; preserve any confidential scheduled assets in an isolated private image-only workflow.
 
+## Cross-platform media grouping
+
+The live delivery run collects the authorized YouTube and enabled Meta feeds before publishing media. Existing religious text slots remain independent. One combined announcement contains the exact available YouTube, Facebook and Instagram publication buttons, with a single thumbnail/photo when suitable.
+
+Matching is deliberately conservative: the same media kind, original publication times within 60 minutes, at most one unambiguous candidate per platform, and one of these pieces of common evidence:
+
+- A shared explicit content marker, e.g. `#mirror_20270101_a` (recommended).
+- The same explicitly linked canonical YouTube video.
+- An identical distinctive normalized sentence/title/description.
+- The same normalized Quran verse/range or Sahih Hadith collection/number, plus a shared distinctive canonical topic/person and another independently meaningful shared term or two exact non-generic terms. A citation, broad religious topic or timestamp alone is **not** sufficient.
+
+For reliable future cross-posting with platform-specific titles, add the **same unique marker** to each platform's caption or description for that content only. Use a new marker for every different video/photo. The marker is removed from the human-facing Telegram caption. The marker is optional; existing separately worded publications may still match through strong common evidence. If evidence is missing or conflicts, separate announcements are safer than linking unrelated media.
+
+If all enabled relevant platforms are represented, publish the group immediately. Otherwise wait up to 75 minutes after the earliest publication while feeds remain available, then publish only the available confirmed links. A confidently matched late arrival is suppressed rather than sent as a duplicate; no automatic edit is attempted because Telegram message IDs are not retained publicly. An exact marker or explicit canonical video link remains reliable within the bounded recent receipt history; other late matches use a time-bounded HMAC fingerprint. A late suppressed link was **not** included and is not falsely marked published. If metadata differ too much to establish a match, separate announcements may still occur after the bounded window. Collection is limited to current available provider feeds; no archive crawling or exact-on-time guarantee.
+
+The redacted group receipt records only HMAC identifiers/fingerprints, media kind, platform names and confirmed/uncertain status. It is checkpointed before individual platform ledgers and retains the latest 128 groups. Exact per-platform HMAC delivery records remain intact. No raw video/post/message IDs, citations/captions, URLs, markers or publication timestamps are stored in the group ledger. Ambiguous Telegram delivery is terminal and never blindly resent. Exactly-once delivery cannot be guaranteed if a runner terminates before a checkpoint is committed.
+
 ## Optional engagement
 
 The welcome message is a single quiet channel post, not a message sent to each new subscriber. It includes validated, explicitly configured profile buttons (YouTube defaults to the verified configured channel). It is skipped in dry-run and bootstrap modes, and terminal or uncertain delivery is never automatically repeated. Turning the feature off and on does not reset its dedup record.
@@ -124,7 +141,7 @@ Pinning is a separate opt-in. The bot verifies the target is a channel, checks t
 
 The optional weekly recap runs once per ISO week on Sunday at or after 18:00 IST on the same date. It includes up to five distinct source links from confirmed published religious slots in the preceding seven days, plus up to three media links visible in the current authorized feeds whose HMAC delivery records are confirmed published. No extra API crawl, new religious interpretation, guessed cross-platform matching, uncertain/unpublished item or historical backlog is added. If no qualifying religious source was confirmed, it skips the recap. It is a useful digest, not a complete archive.
 
-To limit bursts, YouTube and enabled Meta lanes share a maximum of **three media announcements per run**, and at most one optional engagement message is sent in a run. Remaining eligible media is deferred to a subsequent poll where the source still exposes it. The existing daily reminder, quiz, dua and Nasihat slots are unchanged. No bots, fake members, bulk outreach or claims of guaranteed audience growth.
+To limit bursts, YouTube and enabled Meta lanes share a maximum of **three grouped or standalone media announcements per run**, and at most one optional engagement message is sent in a run. Remaining eligible media is deferred to a subsequent poll where the source still exposes it. The existing daily reminder, quiz, dua and Nasihat slots are unchanged. No bots, fake members, bulk outreach or claims of guaranteed audience growth.
 
 The engagement ledger records only welcome/weekly status, retry metadata, ISO week and a pin outcome. It never stores message IDs, profile URLs, content text or raw platform identifiers.
 
