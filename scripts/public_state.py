@@ -137,3 +137,36 @@ def engagement_ledger(value):
             raise ValueError("Invalid week identity")
         out["weeks"][ident]=status_entry(entry)
     return out
+
+
+def media_hash(key,domain,value):
+    if domain not in ("group","match","marker","canonical") or not isinstance(value,str) or len(value)>4096:
+        raise ValueError("Invalid media fingerprint input")
+    return hmac.new(validate_key(key),("media:"+domain+":"+value).encode(),hashlib.sha256).hexdigest()
+
+def media_group_ledger(value):
+    if not isinstance(value,dict) or len(value)>128:
+        raise ValueError("Invalid bounded media group ledger")
+    def digest(x):
+        return isinstance(x,str) and bool(re.fullmatch(r"[a-f0-9]{64}",x))
+    out={}
+    for ident,rec in value.items():
+        if not digest(ident) or not isinstance(rec,dict) or set(rec)-{"status","kind","members","platforms","matches","marker","canonical"}:
+            raise ValueError("Unexpected private media group fields")
+        if rec.get("status") not in ("PUBLISHED","UNCERTAIN") or rec.get("kind") not in ("video","photo"):
+            raise ValueError("Invalid media group outcome")
+        members=rec.get("members");matches=rec.get("matches")
+        if not isinstance(members,list) or not 1<=len(members)<=3 or not all(digest(x) for x in members) or len(set(members))!=len(members):
+            raise ValueError("Invalid media group members")
+        if not isinstance(matches,list) or len(matches)>360 or not all(digest(x) for x in matches) or len(set(matches))!=len(matches):
+            raise ValueError("Invalid media group fingerprints")
+        platforms=rec.get("platforms")
+        if not isinstance(platforms,list) or len(platforms)!=len(members) or not all(x in ("youtube","facebook","instagram") for x in platforms) or len(set(platforms))!=len(platforms):
+            raise ValueError("Invalid media group platforms")
+        item={"status":rec["status"],"kind":rec["kind"],"members":members,"platforms":platforms,"matches":matches}
+        for optional in ("marker","canonical"):
+            if optional in rec:
+                if not digest(rec[optional]):raise ValueError("Invalid opaque media anchor")
+                item[optional]=rec[optional]
+        out[ident]=item
+    return out
