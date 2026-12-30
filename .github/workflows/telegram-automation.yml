@@ -1,0 +1,80 @@
+name: Public Islamic Telegram — Delivery
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Redacted preview, no Telegram credentials or state writes'
+        default: '1'
+        required: false
+      bootstrap_only:
+        description: 'Initialize dedup from current feed, never send (requires MIGRATION_ENABLED=1)'
+        default: '0'
+        required: false
+      recovery_of:
+        description: 'Maintainer expected previous run ID'
+        default: ''
+        required: false
+
+concurrency:
+  group: telegram-delivery-state
+  cancel-in-progress: false
+
+jobs:
+  run-automation:
+    # Fresh repository has neither variable, so every scheduled delivery is skipped.
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.dry_run == '1') || (github.event_name == 'workflow_dispatch' && inputs.bootstrap_only == '1' && vars.MIGRATION_ENABLED == '1' && vars.BOT_ENABLED != '1') || (vars.BOT_ENABLED == '1' && inputs.bootstrap_only != '1')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # verified upstream v4
+        with:
+          ref: main
+          persist-credentials: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != '1' }}
+
+      - name: Validate automated recovery
+        id: recovery_guard
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '1' && inputs.bootstrap_only != '1' && inputs.recovery_of != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_ENABLED: ${{ vars.BOT_ENABLED }}
+          WATCHDOG_EXPECTED_RUN: ${{ inputs.recovery_of }}
+        run: python3 -B scripts/maintenance.py guard
+
+      - name: Run offline regression checks
+        if: ${{ steps.recovery_guard.outputs.proceed != 'false' }}
+        run: python3 -B -m unittest discover -s tests -v
+
+      - name: Run zero-dependency Telegram automation
+        id: automation
+        if: ${{ steps.recovery_guard.outputs.proceed != 'false' }}
+        env:
+          BOT_ENABLED: ${{ vars.BOT_ENABLED }}
+          BOOTSTRAP_ALLOWED: ${{ vars.MIGRATION_ENABLED }}
+          CUTOVER_UTC: ${{ vars.CUTOVER_UTC }}
+          TELEGRAM_BOT_TOKEN: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && secrets.TELEGRAM_BOT_TOKEN || '' }}
+          TELEGRAM_CHAT_ID: ${{ (github.event_name != 'workflow_dispatch' || (inputs.dry_run != '1' && inputs.bootstrap_only != '1')) && secrets.TELEGRAM_CHAT_ID || '' }}
+          YOUTUBE_CHANNEL_ID: ${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run != '1') && secrets.YOUTUBE_CHANNEL_ID || '' }}
+          STATE_HASH_KEY: ${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run != '1') && secrets.STATE_HASH_KEY || '' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          BOOTSTRAP_ONLY: ${{ github.event.inputs.bootstrap_only || '0' }}
+        run: python3 -B scripts/telegram_automation.py
+
+      - name: Commit ledger only if changed
+        if: ${{ always() && steps.automation.outcome != 'skipped' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != '1') }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain state/)" ]; then
+            git add -- state/
+            git commit -m "chore: checkpoint redacted delivery state"
+            git pull --rebase origin main
+            git push
+          fi

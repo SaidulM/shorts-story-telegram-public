@@ -1,0 +1,214 @@
+[
+  {
+    "id": "QZ-001",
+    "approved": true,
+    "review_status": "verified",
+    "question": "What should a believer do? / मोमिन को क्या करना चाहिए? / মুমিনের কী করা উচিত? (Bukhari 6018)",
+    "options": [
+      "Mock others / मज़ाक उड़ाना / উপহাস করা",
+      "Speak good or stay silent / अच्छी बात या चुप / ভালো কথা বা নীরবতা",
+      "Insult others / अपमान करना / অপমান করা"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Speak good or stay silent / अच्छी बात या ख़ामोशी / ভালো কথা বা নীরবতা https://sunnah.com/bukhari:6018",
+    "source_url": "https://sunnah.com/bukhari:6018"
+  },
+  {
+    "id": "QZ-002",
+    "approved": true,
+    "review_status": "verified",
+    "question": "If you are grateful, what does Allah promise? / शुक्र करने पर अल्लाह का वादा? / কৃতজ্ঞ হলে আল্লাহর ওয়াদা?",
+    "options": [
+      "He gives more / और बढ़ाएगा / আরও বাড়িয়ে দেবেন",
+      "No change / कुछ नहीं / কিছুই নয়",
+      "Only fame / केवल शोहरत / শুধুই খ্যাতি"
+    ],
+    "correct_option_id": 0,
+    "explanation": "Gratitude brings increase / शुक्र पर बढ़ोतरी / কৃতজ্ঞতায় বৃদ্ধি https://quran.com/14/7",
+    "source_url": "https://quran.com/14/7"
+  },
+  {
+    "id": "QZ-003",
+    "approved": true,
+    "review_status": "verified",
+    "question": "Planting a tree is counted as? / पेड़ लगाना क्या गिना जाता है? / গাছ লাগানো কী হিসেবে গণ্য? (Bukhari 2320)",
+    "options": [
+      "Only a hobby / केवल शौक़ / শুধুই শখ",
+      "Charity (Sadaqah) / सदक़ा / সাদাকা",
+      "Wasted effort / बेकार / বৃথা চেষ্টা"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Planting becomes charity when a creature eats from it / उससे कोई खाए तो सदक़ा / তা থেকে খেলে সাদাকা https://sunnah.com/bukhari:2320",
+    "source_url": "https://sunnah.com/bukhari:2320"
+  },
+  {
+    "id": "QZ-004",
+    "approved": true,
+    "review_status": "verified",
+    "question": "What word is forbidden toward parents? / माता-पिता को कौन सा शब्द मना है? / মা-বাবাকে কোন শব্দ নিষেধ?",
+    "options": [
+      "Uff / उफ़ / উহ",
+      "Salaam / सलाम / সালাম",
+      "Shukriya / शुक्रिया / ধন্যবাদ"
+    ],
+    "correct_option_id": 0,
+    "explanation": "Do not even say ‘uff’ / उफ़ तक न कहें / উফ পর্যন্ত বলবেন না https://quran.com/17/23",
+    "source_url": "https://quran.com/17/23"
+  },
+  {
+    "id": "QZ-005",
+    "approved": true,
+    "review_status": "verified",
+    "question": "Two neglected blessings? / दो भूली हुई नेमतें? / দুটি অবহেলিত নিয়ামত? (Bukhari 6412)",
+    "options": [
+      "Gold & silver / सोना-चाँदी / সোনা-রুপা",
+      "Health & free time / सेहत और ख़ाली वक़्त / সুস্থতা ও অবসর সময়",
+      "Fame & status / नाम / খ্যাতি"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Health and free time / सेहत और खाली समय / সুস্থতা ও অবসর https://sunnah.com/bukhari:6412",
+    "source_url": "https://sunnah.com/bukhari:6412"
+  },
+  {
+    "id": "QZ-006",
+    "approved": true,
+    "review_status": "verified",
+    "question": "Better than hurtful charity? / दिल दुखाने वाले सदक़े से बेहतर? / কষ্ট দেওয়া সাদাকার চেয়ে উত্তম?",
+    "options": [
+      "Kind words & forgiveness / मीठी बात व माफ़ी / ভালো কথা ও ক্ষমা",
+      "Loud praise / ज़ोर से तारीफ़ / জোরেশোরে প্রশংসা",
+      "Ignoring / नज़रअंदाज़ / এড়িয়ে যাওয়া"
+    ],
+    "correct_option_id": 0,
+    "explanation": "Kind words and forgiveness / अच्छी बात और माफ़ी / ভালো কথা ও ক্ষমা https://quran.com/2/263",
+    "source_url": "https://quran.com/2/263"
+  },
+  {
+    "id": "QZ-007",
+    "approved": true,
+    "review_status": "verified",
+    "question": "Believers' mercy is like? / मोमिनों की मोहब्बत किसकी तरह? / মুমিনদের ভালোবাসা কিসের মতো? (Muslim 2586a)",
+    "options": [
+      "A mountain / पहाड़ / পাহাড়",
+      "One body / एक जिस्म / এক শরীর",
+      "A river / नदी / নদী"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Like one body in compassion / एक शरीर की तरह / এক দেহের মতো https://sunnah.com/muslim:2586a",
+    "source_url": "https://sunnah.com/muslim:2586a"
+  },
+  {
+    "id": "QZ-008",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "What does Al-Hujurat 49:12 forbid? / क्या मना है? / কী নিষিদ্ধ?",
+    "options": [
+      "Backbiting / ग़ीबत / গীবত",
+      "Kindness / भलाई / দয়া",
+      "Helping / मदद / সাহায্য"
+    ],
+    "correct_option_id": 0,
+    "explanation": "Avoid suspicion, spying and gossip / बदगुमानी और ग़ीबत से बचें / সন্দেহ ও গীবত বর্জন করুন https://quran.com/49/12",
+    "source_url": "https://quran.com/49/12"
+  },
+  {
+    "id": "QZ-009",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "What does An-Nahl 16:90 encourage? / क्या हुक्म है? / কী নির্দেশ?",
+    "options": [
+      "Pride / घमंड / অহংকার",
+      "Justice / इंसाफ़ / ন্যায়",
+      "Injustice / अन्याय / অন্যায়"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Allah commands justice and good conduct / इंसाफ़ और भलाई / ন্যায় ও সৎকাজ https://quran.com/16/90",
+    "source_url": "https://quran.com/16/90"
+  },
+  {
+    "id": "QZ-010",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "How should believers seek help in Quran 2:153? / मदद कैसे? / কীভাবে সাহায্য চাইব?",
+    "options": [
+      "Anger / गुस्सा / রাগ",
+      "Pride / घमंड / অহংকার",
+      "Patience and prayer / सब्र और नमाज़ / সবর ও সালাত"
+    ],
+    "correct_option_id": 2,
+    "explanation": "Seek help through patience and prayer / सब्र और नमाज़ / সবর ও সালাত https://quran.com/2/153",
+    "source_url": "https://quran.com/2/153"
+  },
+  {
+    "id": "QZ-011",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "What brings comfort to hearts according to Quran 13:28? / सुकून किससे? / প্রশান্তি কীসে?",
+    "options": [
+      "Wealth alone / सिर्फ़ धन / শুধু সম্পদ",
+      "Remembering Allah / अल्लाह की याद / আল্লাহর স্মরণ",
+      "Anger / गुस्सा / রাগ"
+    ],
+    "correct_option_id": 1,
+    "explanation": "Remembrance of Allah / अल्लाह की याद / আল্লাহর স্মরণ https://quran.com/13/28",
+    "source_url": "https://quran.com/13/28"
+  },
+  {
+    "id": "QZ-012",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "How do Allah's servants respond to foolish speech in Quran 25:63? / कैसे जवाब दें? / কীভাবে জবাব?",
+    "options": [
+      "With peace / शांति से / শান্তভাবে",
+      "With insults / गाली से / গালি দিয়ে",
+      "With pride / घमंड से / অহংকারে"
+    ],
+    "correct_option_id": 0,
+    "explanation": "They respond peacefully / शांति से जवाब / শান্তিপূর্ণ জবাব https://quran.com/25/63",
+    "source_url": "https://quran.com/25/63"
+  },
+  {
+    "id": "QZ-013",
+    "approved": true,
+    "review_status": "verified",
+    "language": [
+      "en",
+      "hi",
+      "bn"
+    ],
+    "question": "What should a believer wish for others? / क्या चाहें? / কী চাইব?",
+    "options": [
+      "Failure / नाकामी / ব্যর্থতা",
+      "Only money / सिर्फ़ पैसा / শুধু অর্থ",
+      "The good we wish for ourselves / अपनी जैसी भलाई / নিজের মতো কল্যাণ"
+    ],
+    "correct_option_id": 2,
+    "explanation": "Wish the good you want for yourself / वही भलाई चाहें / নিজের মতো কল্যাণ চান https://sunnah.com/bukhari:13",
+    "source_url": "https://sunnah.com/bukhari:13"
+  }
+]
