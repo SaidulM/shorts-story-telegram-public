@@ -120,7 +120,7 @@ class PreflightTests(unittest.TestCase):
         reader=Mock()
         reader.get.side_effect=[{"id":123,"is_bot":True},{"id":-123,"type":"channel"},{"status":"administrator","can_post_messages":True}]
         with patch.object(preflight,"TelegramReader",return_value=reader):
-            self.assertTrue(preflight.telegram_check("fake","fake-chat"))
+            self.assertTrue(preflight.telegram_check("123456789:"+"A"*35,"-1001234567890"))
         self.assertEqual([x.args[0] for x in reader.get.call_args_list],["getMe","getChat","getChatMember"])
 
     def test_actual_preflight_skips_meta_and_sends_nothing(self):

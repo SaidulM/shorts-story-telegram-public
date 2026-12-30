@@ -248,37 +248,76 @@ def pick_thumbnail(video_id: str) -> str:
 # ---------------------------------------------------------------------------
 # 1) YouTube RSS -> Telegram
 # ---------------------------------------------------------------------------
-def fetch_youtube_entries(rss_url: str) -> List[dict]:
-    req = urllib.request.Request(rss_url, headers={"User-Agent": "IslamicReminderBotBot/1.0"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        xml_bytes = resp.read(1_000_001)
+class FeedError(ValueError):
+    """Safe predefined diagnostic; no feed URL, channel ID or response content."""
+    pass
+
+
+def parse_youtube_feed(xml_bytes: bytes, expected: str) -> List[dict]:
+    if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}",expected):
+        raise FeedError("channel ID format")
     if len(xml_bytes)>1_000_000:
-        raise ValueError("RSS response too large")
-    root = ET.fromstring(xml_bytes)
-    expected=urllib.parse.parse_qs(urllib.parse.urlsplit(rss_url).query).get("channel_id",[""])[0]
-    actual=root.find("yt:channelId",ATOM_NS)
-    if root.tag!="{"+ATOM_NS["atom"]+"}feed" or actual is None or actual.text!=expected:
-        raise ValueError("RSS channel identity mismatch")
-    entries = []
-    for entry in root.findall("atom:entry", ATOM_NS):
-        vid_el = entry.find("yt:videoId", ATOM_NS)
-        title_el = entry.find("atom:title", ATOM_NS)
-        pub_el = entry.find("atom:published", ATOM_NS)
-        link_el = entry.find("atom:link", ATOM_NS)
-        media_desc = entry.find("media:group/media:description", ATOM_NS)
+        raise FeedError("response exceeded size limit")
+    try:
+        root=ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        raise FeedError("response was not valid XML") from None
+    if root.tag!="{"+ATOM_NS["atom"]+"}feed":
+        raise FeedError("response was not an Atom feed")
+    # Actual YouTube polling feeds can omit the UC prefix at the root while
+    # every entry uses the complete channel ID. Official notification examples
+    # may contain only entry-level IDs. Never infer identity from a title or URL.
+    identities={expected,expected[2:]}
+    root_identity=root.findtext("yt:channelId",default="",namespaces=ATOM_NS).strip()
+    atom_id=root.findtext("atom:id",default="",namespaces=ATOM_NS).strip()
+    root_verified=False
+    if root_identity:
+        if root_identity not in identities:
+            raise FeedError("feed channel identity mismatch")
+        root_verified=True
+    if atom_id.startswith("yt:channel:"):
+        if atom_id[len("yt:channel:"):] not in identities:
+            raise FeedError("feed Atom identity mismatch")
+        root_verified=True
+    entries=[]
+    verified_entries=0
+    for entry in root.findall("atom:entry",ATOM_NS):
+        vid_el=entry.find("yt:videoId",ATOM_NS)
         if vid_el is None or not vid_el.text:
             continue
-        vid = vid_el.text.strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+        # Even with a verified root, refuse foreign video entries.
+        entry_channel=entry.findtext("yt:channelId",default="",namespaces=ATOM_NS).strip()
+        if entry_channel!=expected:
+            raise FeedError("video entry channel identity missing or mismatched")
+        verified_entries+=1
+        vid=vid_el.text.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid):
             continue
-        title = (title_el.text or "New Video").strip() if title_el is not None else "New Video"
-        pub = (pub_el.text or "").strip() if pub_el is not None else ""
-        href = f"https://www.youtube.com/watch?v={vid}"
-        if link_el is not None and link_el.attrib.get("href") == f"https://www.youtube.com/shorts/{vid}":
-            href = f"https://www.youtube.com/shorts/{vid}"
-        desc = (media_desc.text or "").strip() if media_desc is not None else ""
-        entries.append({"video_id": vid, "title": title, "published_at": pub, "url": href, "description": desc})
+        title_el=entry.find("atom:title",ATOM_NS)
+        pub_el=entry.find("atom:published",ATOM_NS)
+        link_el=entry.find("atom:link",ATOM_NS)
+        media_desc=entry.find("media:group/media:description",ATOM_NS)
+        title=(title_el.text or "New Video").strip() if title_el is not None else "New Video"
+        pub=(pub_el.text or "").strip() if pub_el is not None else ""
+        href=f"https://www.youtube.com/watch?v={vid}"
+        if link_el is not None and link_el.attrib.get("href")==f"https://www.youtube.com/shorts/{vid}":
+            href=f"https://www.youtube.com/shorts/{vid}"
+        desc=(media_desc.text or "").strip() if media_desc is not None else ""
+        entries.append({"video_id":vid,"title":title,"published_at":pub,"url":href,"description":desc})
+    if not root_verified and not verified_entries:
+        raise FeedError("no verifiable channel identity in feed")
     return entries
+
+
+def fetch_youtube_entries(rss_url: str, timeout=TIMEOUT) -> List[dict]:
+    parsed=urllib.parse.urlsplit(rss_url)
+    expected=urllib.parse.parse_qs(parsed.query).get("channel_id",[""])[0]
+    if parsed.scheme!="https" or parsed.hostname!="www.youtube.com" or parsed.path not in ("/feeds/videos.xml","/xml/feeds/videos.xml") or not re.fullmatch(r"UC[A-Za-z0-9_-]{22}",expected):
+        raise FeedError("feed URL or channel ID format")
+    req=urllib.request.Request(rss_url,headers={"User-Agent":"IslamicReminderBot/1.0"})
+    with urllib.request.urlopen(req,timeout=timeout) as resp:
+        xml_bytes=resp.read(1_000_001)
+    return parse_youtube_feed(xml_bytes,expected)
 
 
 def build_video_caption(item: dict) -> str:
