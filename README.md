@@ -70,7 +70,7 @@ Use a trusted local cryptographic random generator or password manager for the s
 
 In **Actions → Credential preflight (read-only) → Run workflow**, select the main branch. Leave Meta checks unchecked unless the Meta app and permissions are ready and all account restrictions have been resolved.
 
-The preflight performs Telegram `getMe`, `getChat` and `getChatMember` reads, confirms YouTube RSS channel identity and validates the hash-key format. Optional Meta checks query the owned Page and linked professional media endpoints. It reports PASS/FAIL/SKIPPED without displaying IDs, tokens, API responses or message bodies, and cannot send messages or commit state. Publishing does not need to be enabled for this check.
+The preflight performs Telegram `getMe`, `getChat` and `getChatMember` reads, confirms YouTube RSS channel identity and validates the hash-key format. Optional Meta checks query the owned Page and linked professional media endpoints. It reports PASS/FAIL/SKIPPED, including the precise failed Telegram read stage, safe HTTP status and format/permission/network/XML/identity categories, without displaying IDs, tokens, API responses or message bodies. It cannot send messages or commit state. A root YouTube Atom channel identity may omit the UC prefix; video entries must still use the complete configured channel ID. Publishing does not need to be enabled for this check.
 
 ## Optional Meta integration
 
