@@ -5,13 +5,32 @@
       "kind": "reminder",
       "content_id": "QURAN-101-FULL",
       "source_origin": "QuranEnc.com"
+    },
+    "2026-12-31:quiz_1": {
+      "status": "PUBLISHED",
+      "kind": "quiz",
+      "content_id": "QZ-001"
+    },
+    "2026-12-31:rem_2": {
+      "status": "PUBLISHED",
+      "kind": "reminder",
+      "content_id": "REM-001"
+    },
+    "2026-12-31:quiz_2": {
+      "status": "PUBLISHED",
+      "kind": "quiz",
+      "content_id": "QZ-002"
     }
   },
   "used": {
     "reminder": [
-      "QURAN-101-FULL"
+      "QURAN-101-FULL",
+      "REM-001"
     ],
-    "quiz": [],
+    "quiz": [
+      "QZ-001",
+      "QZ-002"
+    ],
     "nasihat": []
   }
 }
