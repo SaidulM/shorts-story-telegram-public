@@ -58,5 +58,9 @@
   "b966d88e377d818e1c8a2f2fc571c69f52a5be6d72999d43f1d7553346c937f1": {
     "status": "BOOTSTRAPPED",
     "retry_count": 0
+  },
+  "496c85a3f88476f5def8723f014a5a2c9f347e42e3c41b28f6d5c90f61bd62e6": {
+    "status": "PUBLISHED",
+    "retry_count": 0
   }
 }
