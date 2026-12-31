@@ -1,0 +1,17 @@
+{
+  "slots": {
+    "2026-12-31:rem_1": {
+      "status": "PUBLISHED",
+      "kind": "reminder",
+      "content_id": "QURAN-101-FULL",
+      "source_origin": "QuranEnc.com"
+    }
+  },
+  "used": {
+    "reminder": [
+      "QURAN-101-FULL"
+    ],
+    "quiz": [],
+    "nasihat": []
+  }
+}
