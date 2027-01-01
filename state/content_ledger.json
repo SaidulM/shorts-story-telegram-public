@@ -38,6 +38,24 @@
       "kind": "reminder",
       "content_id": "HADITH-3711",
       "source_origin": "HadeethEnc.com"
+    },
+    "2027-01-01:quiz_2": {
+      "status": "PUBLISHED",
+      "kind": "quiz",
+      "content_id": "HADITH-5394",
+      "source_origin": "HadeethEnc.com"
+    },
+    "2027-01-01:dua": {
+      "status": "PUBLISHED",
+      "kind": "dua",
+      "content_id": "QURAN-59-10",
+      "source_origin": "QuranEnc.com"
+    },
+    "2027-01-01:nasihat": {
+      "status": "PUBLISHED",
+      "kind": "nasihat",
+      "content_id": "HADITH-5433",
+      "source_origin": "HadeethEnc.com"
     }
   },
   "used": {
@@ -50,8 +68,14 @@
     "quiz": [
       "QZ-001",
       "QZ-002",
-      "HADITH-3107"
+      "HADITH-3107",
+      "HADITH-5394"
     ],
-    "nasihat": []
+    "nasihat": [
+      "HADITH-5433"
+    ],
+    "dua": [
+      "QURAN-59-10"
+    ]
   }
 }
