@@ -938,5 +938,31 @@
       "fea95b36471a3deb3dc3be7668006e366acdcb04d06953e11c1d4f79252dc0bd",
       "ffdf140862da6d78ed9d70259e7d83fc350e8e10d9591bc2ff89fef62e98ad7e"
     ]
+  },
+  "4aa81ea206853445d3f06d65a5a7b52bfda7b43023b3646579d00cbfafd91e87": {
+    "status": "PUBLISHED",
+    "kind": "video",
+    "members": [
+      "41d8966e7df8e2d3c099616e2b6876c8018790c1423d18a3cf4133e44cfdbcc7",
+      "b68f86a8e4ce2ce628cdb4a1ccca7a59822ed08c43f4c2b96561115be7992c80",
+      "d315a1f7a755097393ecf054264950bcf2d3f1b87789135ca31f94bf53111834"
+    ],
+    "platforms": [
+      "facebook",
+      "instagram",
+      "youtube"
+    ],
+    "matches": [
+      "2cbec8cf672ef8f6e321d6eb39e1a60c9a4b0d7a0316b9b9304fe7ae67a506ad",
+      "6bfc9be157504bcb96399bda8d0420833449e3f464a9c511146b3ad764f6fa90",
+      "719db494b4853ccfa526b758036cf32d50f8f63a43ea1d89dbc73a5e673d30ca",
+      "7cd26556243210bd548c2499fbbc343fdafc71b6ee7bd557544abb357d662035",
+      "8519e3fed21ccca54328c37d3eee047a44406d4fa5e8a6270efd9ee1ef39ceea",
+      "91fdb87478ff263516e98c594c2e3b2ab4e0fda4bc962c4af3bb2cbaee32246e",
+      "d75d93d9bc778ac02acf964330234dc80a9b6d5202442c9c031fd3748dbd3c1b",
+      "d7d4cc65f5df9af5ce16f84c3cea6325e8593877b344df3e5f0b180c2304863a",
+      "fa4ebbe1b0eb5c9cc1b565ed1326d7ba038742832c2babab71ac568a47cf9170"
+    ],
+    "canonical": "d906ad6f4383a1fac4178c14ff112df35cc66ce418c35adb41a0e9151c669ea9"
   }
 }

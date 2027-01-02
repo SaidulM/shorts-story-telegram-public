@@ -38,5 +38,13 @@
   "e0be69534fd1d0d7946e26e283b1d1eb5607a6097da7a812e7ad3c206452b037": {
     "status": "PUBLISHED",
     "retry_count": 0
+  },
+  "41d8966e7df8e2d3c099616e2b6876c8018790c1423d18a3cf4133e44cfdbcc7": {
+    "status": "PUBLISHED",
+    "retry_count": 0
+  },
+  "d315a1f7a755097393ecf054264950bcf2d3f1b87789135ca31f94bf53111834": {
+    "status": "PUBLISHED",
+    "retry_count": 0
   }
 }
