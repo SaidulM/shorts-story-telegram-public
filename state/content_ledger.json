@@ -56,6 +56,21 @@
       "kind": "nasihat",
       "content_id": "HADITH-5433",
       "source_origin": "HadeethEnc.com"
+    },
+    "2027-01-02:rem_1": {
+      "status": "PUBLISHED",
+      "kind": "reminder",
+      "content_id": "REM-002"
+    },
+    "2027-01-02:quiz_1": {
+      "status": "PUBLISHED",
+      "kind": "quiz",
+      "content_id": "QZ-003"
+    },
+    "2027-01-02:rem_2": {
+      "status": "PUBLISHED",
+      "kind": "reminder",
+      "content_id": "REM-003"
     }
   },
   "used": {
@@ -63,13 +78,16 @@
       "QURAN-101-FULL",
       "REM-001",
       "HADITH-8353",
-      "HADITH-3711"
+      "HADITH-3711",
+      "REM-002",
+      "REM-003"
     ],
     "quiz": [
       "QZ-001",
       "QZ-002",
       "HADITH-3107",
-      "HADITH-5394"
+      "HADITH-5394",
+      "QZ-003"
     ],
     "nasihat": [
       "HADITH-5433"
